@@ -1,0 +1,1 @@
+# sicra-microsoft-sentinel
