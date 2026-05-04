@@ -1,0 +1,866 @@
+{
+    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+    "contentVersion": "1.0.0.0",
+    "parameters": {
+        "location": {
+            "type": "string",
+            "minLength": 1,
+            "defaultValue": "[resourceGroup().location]",
+            "metadata": {
+                "description": "Not used, but needed to pass the arm-ttk test, Location-Should-Not-Be-Hardcoded. Instead the workspace-location derived from the log analytics workspace is used."
+            }
+        },
+        "workspace-location": {
+            "type": "string",
+            "defaultValue": "[resourceGroup().location]",
+            "metadata": {
+                "description": "[concat('Region to deploy solution resources -- separate from location selection',parameters('location'))]"
+            }
+        },
+        "subscription": {
+            "defaultValue": "[last(split(subscription().id, '/'))]",
+            "type": "string",
+            "metadata": {
+                "description": "Subscription ID (GUID) where Microsoft Sentinel is configured. Example: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'. Defaults to the current subscription."
+            }
+        },
+        "resourceGroupName": {
+            "defaultValue": "[resourceGroup().name]",
+            "type": "string",
+            "metadata": {
+                "description": "Resource group name (not ID) where Microsoft Sentinel is configured. Defaults to the current resource group."
+            }
+        },
+        "workspace": {
+            "type": "string",
+            "minLength": 1,
+            "metadata": {
+                "description": "The Log Analytics workspace name (not the full resource ID) where Microsoft Sentinel is enabled."
+            }
+        }
+    },
+    "variables": {
+        "workspaceResourceId": "[resourceId('microsoft.OperationalInsights/Workspaces', parameters('workspace'))]",
+        "_solutionName": "Hetzner Cloud Actions",
+        "_solutionVersion": "1.0.0",
+        "_solutionAuthor": "Sicra AS",
+        "_packageIcon": "",
+        "_solutionId": "azuresentinel.azure-sentinel-solution-hetznercloud-actions",
+        "dataConnectorVersionConnectorDefinition": "1.0.0",
+        "dataConnectorVersionConnections": "1.0.0",
+        "_solutionTier": "Community",
+        "_dataConnectorContentIdConnectorDefinition": "HetznerCloudActionsDef",
+        "dataConnectorTemplateNameConnectorDefinition": "[concat(parameters('workspace'),'-dc-',uniquestring(variables('_dataConnectorContentIdConnectorDefinition')))]",
+        "_dataConnectorContentIdConnections": "HetznerCloudActionsConnections",
+        "dataConnectorTemplateNameConnections": "[concat(parameters('workspace'),'-dc-',uniquestring(variables('_dataConnectorContentIdConnections')))]",
+        "_logAnalyticsTableId1": "HetznerCloudActions_CL",
+        "dcrName": "HetznerCloudActionsDCR",
+        "streamName": "Custom-HetznerCloudActionsInput"
+    },
+    "resources": [
+        {
+            "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
+            "apiVersion": "2023-04-01-preview",
+            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', variables('dataConnectorTemplateNameConnectorDefinition'), variables('dataConnectorVersionConnectorDefinition'))]",
+            "location": "[parameters('workspace-location')]",
+            "dependsOn": [
+                "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
+            ],
+            "properties": {
+                "contentId": "[variables('_dataConnectorContentIdConnectorDefinition')]",
+                "displayName": "[concat(variables('_solutionName'), variables('dataConnectorTemplateNameConnectorDefinition'))]",
+                "contentKind": "DataConnector",
+                "mainTemplate": {
+                    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                    "contentVersion": "[variables('dataConnectorVersionConnectorDefinition')]",
+                    "parameters": {},
+                    "variables": {},
+                    "resources": [
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',concat('DataConnector-', variables('_dataConnectorContentIdConnectorDefinition')))]",
+                            "apiVersion": "2022-01-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/metadata",
+                            "properties": {
+                                "parentId": "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/dataConnectorDefinitions', variables('_dataConnectorContentIdConnectorDefinition'))]",
+                                "contentId": "[variables('_dataConnectorContentIdConnectorDefinition')]",
+                                "kind": "DataConnector",
+                                "version": "[variables('dataConnectorVersionConnectorDefinition')]",
+                                "source": {
+                                    "sourceId": "[variables('_solutionId')]",
+                                    "name": "[variables('_solutionName')]",
+                                    "kind": "Solution"
+                                },
+                                "author": {
+                                    "name": "[variables('_solutionAuthor')]"
+                                },
+                                "support": {
+                                    "name": "[variables('_solutionAuthor')]",
+                                    "tier": "[variables('_solutionTier')]"
+                                },
+                                "dependencies": {
+                                    "criteria": [
+                                        {
+                                            "version": "[variables('dataConnectorVersionConnections')]",
+                                            "contentId": "[variables('_dataConnectorContentIdConnections')]",
+                                            "kind": "ResourcesDataConnector"
+                                        }
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "HetznerCloudActionsDCR",
+                            "apiVersion": "2022-06-01",
+                            "type": "Microsoft.Insights/dataCollectionRules",
+                            "location": "[parameters('workspace-location')]",
+                            "properties": {
+                                "dataCollectionEndpointId": "[concat('/subscriptions/',parameters('subscription'),'/resourceGroups/',parameters('resourceGroupName'),'/providers/Microsoft.Insights/dataCollectionEndpoints/',parameters('workspace'))]",
+                                "streamDeclarations": {
+                                    "Custom-HetznerCloudActionsInput": {
+                                        "columns": [
+                                            {
+                                                "name": "id",
+                                                "type": "int"
+                                            },
+                                            {
+                                                "name": "command",
+                                                "type": "string"
+                                            },
+                                            {
+                                                "name": "status",
+                                                "type": "string"
+                                            },
+                                            {
+                                                "name": "started",
+                                                "type": "string"
+                                            },
+                                            {
+                                                "name": "finished",
+                                                "type": "string"
+                                            },
+                                            {
+                                                "name": "progress",
+                                                "type": "int"
+                                            },
+                                            {
+                                                "name": "resources",
+                                                "type": "dynamic"
+                                            },
+                                            {
+                                                "name": "error",
+                                                "type": "dynamic"
+                                            }
+                                        ]
+                                    }
+                                },
+                                "destinations": {
+                                    "logAnalytics": [
+                                        {
+                                            "workspaceResourceId": "[variables('workspaceResourceId')]",
+                                            "name": "clv2ws1"
+                                        }
+                                    ]
+                                },
+                                "dataFlows": [
+                                    {
+                                        "streams": [
+                                            "Custom-HetznerCloudActionsInput"
+                                        ],
+                                        "destinations": [
+                                            "clv2ws1"
+                                        ],
+                                        "transformKql": "source | extend TimeGenerated = todatetime(started) | project TimeGenerated, ActionId = toint(id), Command = tostring(command), Status = tostring(status), Started = todatetime(started), Finished = todatetime(finished), Progress = toint(progress), Resources = resources, ErrorCode = tostring(error.code), ErrorMessage = tostring(error.message)",
+                                        "outputStream": "Custom-HetznerCloudActions_CL"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "HetznerCloudActions_CL",
+                            "apiVersion": "2022-10-01",
+                            "type": "Microsoft.OperationalInsights/workspaces/tables",
+                            "location": "[parameters('workspace-location')]",
+                            "properties": {
+                                "schema": {
+                                    "name": "HetznerCloudActions_CL",
+                                    "columns": [
+                                        {
+                                            "name": "TimeGenerated",
+                                            "type": "datetime"
+                                        },
+                                        {
+                                            "name": "ActionId",
+                                            "type": "int"
+                                        },
+                                        {
+                                            "name": "Command",
+                                            "type": "string"
+                                        },
+                                        {
+                                            "name": "Status",
+                                            "type": "string"
+                                        },
+                                        {
+                                            "name": "Started",
+                                            "type": "datetime"
+                                        },
+                                        {
+                                            "name": "Finished",
+                                            "type": "datetime"
+                                        },
+                                        {
+                                            "name": "Progress",
+                                            "type": "int"
+                                        },
+                                        {
+                                            "name": "Resources",
+                                            "type": "dynamic"
+                                        },
+                                        {
+                                            "name": "ErrorCode",
+                                            "type": "string"
+                                        },
+                                        {
+                                            "name": "ErrorMessage",
+                                            "type": "string"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    ]
+                },
+                "packageKind": "Solution",
+                "packageVersion": "[variables('_solutionVersion')]",
+                "packageName": "[variables('_solutionName')]",
+                "contentProductId": "[concat(substring(variables('_solutionId'), 0, 50),'-','dc','-', uniqueString(concat(variables('_solutionId'),'-','DataConnector','-',variables('_dataConnectorContentIdConnectorDefinition'),'-', variables('dataConnectorVersionConnectorDefinition'))))]",
+                "packageId": "[variables('_solutionId')]",
+                "contentSchemaVersion": "3.0.0",
+                "version": "[variables('_solutionVersion')]"
+            }
+        },
+        {
+            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',variables('_dataConnectorContentIdConnectorDefinition'))]",
+            "apiVersion": "2022-09-01-preview",
+            "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectorDefinitions",
+            "location": "[parameters('workspace-location')]",
+            "kind": "Customizable",
+            "properties": {
+                "connectorUiConfig": {
+                    "id": "[variables('_dataConnectorContentIdConnectorDefinition')]",
+                    "title": "Hetzner Cloud Actions",
+                    "publisher": "Sicra AS",
+                    "descriptionMarkdown": "The Hetzner Cloud Actions connector ingests [resource action events](https://docs.hetzner.cloud/) from your Hetzner Cloud project into Microsoft Sentinel. This single connector covers **all** resource types relevant to Kubernetes and data lake infrastructure:\n\n- **Servers** — node lifecycle (create, delete, power on/off, resize, rebuild, backup)\n- **Firewalls** — rule changes, apply/remove from resources\n- **Networks** — subnet and route management, IP range changes\n- **Load Balancers** — target and service management, type changes\n- **Volumes** — attach, detach, resize operations\n- **Floating IPs** — assignment and DNS changes\n- **Certificates** — TLS certificate lifecycle\n\nAll actions share a common schema with a `Resources` column identifying the affected resource type and ID. Actions are retained by Hetzner for **90 days** only.\n\nAPI tokens are project-scoped and can be created in the [Hetzner Console](https://console.hetzner.cloud/) under **Security → API Tokens**.\n\n**Note:** The Hetzner Cloud API does not include actor/user information in action records. The `Resources` field identifies the affected resource type (server, firewall, network, etc.) and ID.",
+                    "graphQueriesTableName": "HetznerCloudActions_CL",
+                    "graphQueries": [
+                        {
+                            "metricName": "Total actions received",
+                            "legend": "Hetzner Cloud Actions",
+                            "baseQuery": "{{graphQueriesTableName}}"
+                        }
+                    ],
+                    "sampleQueries": [
+                        {
+                            "description": "All recent actions",
+                            "query": "{{graphQueriesTableName}}\n | sort by TimeGenerated desc\n | take 10"
+                        },
+                        {
+                            "description": "Failed actions",
+                            "query": "{{graphQueriesTableName}}\n | where Status == 'error'\n | sort by TimeGenerated desc"
+                        },
+                        {
+                            "description": "Actions by command type",
+                            "query": "{{graphQueriesTableName}}\n | summarize count() by Command\n | sort by count_ desc"
+                        },
+                        {
+                            "description": "Actions by resource type",
+                            "query": "{{graphQueriesTableName}}\n | mv-expand Resource = Resources\n | summarize count() by tostring(Resource.type)\n | sort by count_ desc"
+                        },
+                        {
+                            "description": "Server power events",
+                            "query": "{{graphQueriesTableName}}\n | where Command in ('start_server', 'stop_server', 'shutdown_server', 'reset_server')\n | sort by TimeGenerated desc"
+                        },
+                        {
+                            "description": "Firewall rule changes",
+                            "query": "{{graphQueriesTableName}}\n | where Command in ('set_firewall_rules', 'apply_to_resources', 'remove_from_resources')\n | sort by TimeGenerated desc"
+                        }
+                    ],
+                    "dataTypes": [
+                        {
+                            "name": "{{graphQueriesTableName}}",
+                            "lastDataReceivedQuery": "{{graphQueriesTableName}}\n | summarize Time = max(TimeGenerated)\n | where isnotempty(Time)"
+                        }
+                    ],
+                    "connectivityCriteria": [
+                        {
+                            "type": "HasDataConnectors"
+                        }
+                    ],
+                    "availability": {
+                        "status": 1,
+                        "isPreview": false
+                    },
+                    "permissions": {
+                        "resourceProvider": [
+                            {
+                                "provider": "Microsoft.OperationalInsights/workspaces",
+                                "permissionsDisplayText": "Read and Write permissions are required.",
+                                "providerDisplayName": "Workspace",
+                                "scope": "Workspace",
+                                "requiredPermissions": {
+                                    "write": true,
+                                    "read": true,
+                                    "delete": true
+                                }
+                            }
+                        ],
+                        "customs": [
+                            {
+                                "name": "Hetzner Cloud API Token",
+                                "description": "A Hetzner Cloud API Token with read access is required. Tokens are project-scoped and created in the Hetzner Console under Security → API Tokens."
+                            }
+                        ]
+                    },
+                    "instructionSteps": [
+                        {
+                            "title": "Connect Hetzner Cloud Actions to Microsoft Sentinel",
+                            "description": "Provide your Hetzner Cloud API Token. Tokens are project-scoped and can be created in the [Hetzner Console](https://console.hetzner.cloud/) under **Security → API Tokens**. A single token covers all resource types (servers, firewalls, networks, load balancers, volumes, floating IPs, and certificates).",
+                            "instructions": [
+                                {
+                                    "type": "Textbox",
+                                    "parameters": {
+                                        "label": "Hetzner Cloud API Token",
+                                        "placeholder": "Enter your Hetzner Cloud API Token",
+                                        "type": "password",
+                                        "name": "HetznerAPIToken"
+                                    }
+                                },
+                                {
+                                    "type": "ConnectionToggleButton",
+                                    "parameters": {
+                                        "connectLabel": "Connect",
+                                        "name": "toggle"
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',concat('DataConnector-', variables('_dataConnectorContentIdConnectorDefinition')))]",
+            "apiVersion": "2022-01-01-preview",
+            "type": "Microsoft.OperationalInsights/workspaces/providers/metadata",
+            "properties": {
+                "parentId": "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/dataConnectorDefinitions', variables('_dataConnectorContentIdConnectorDefinition'))]",
+                "contentId": "[variables('_dataConnectorContentIdConnectorDefinition')]",
+                "kind": "DataConnector",
+                "version": "[variables('dataConnectorVersionConnectorDefinition')]",
+                "source": {
+                    "sourceId": "[variables('_solutionId')]",
+                    "name": "[variables('_solutionName')]",
+                    "kind": "Solution"
+                },
+                "author": {
+                    "name": "[variables('_solutionAuthor')]"
+                },
+                "support": {
+                    "name": "[variables('_solutionAuthor')]",
+                    "tier": "[variables('_solutionTier')]"
+                },
+                "dependencies": {
+                    "criteria": [
+                        {
+                            "version": "[variables('dataConnectorVersionConnections')]",
+                            "contentId": "[variables('_dataConnectorContentIdConnections')]",
+                            "kind": "ResourcesDataConnector"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "type": "Microsoft.OperationalInsights/workspaces/providers/contentTemplates",
+            "apiVersion": "2023-04-01-preview",
+            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', variables('dataConnectorTemplateNameConnections'), variables('dataConnectorVersionConnections'))]",
+            "location": "[parameters('workspace-location')]",
+            "dependsOn": [
+                "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/contentPackages', variables('_solutionId'))]"
+            ],
+            "properties": {
+                "contentId": "[variables('_dataConnectorContentIdConnections')]",
+                "displayName": "[concat(variables('_solutionName'), variables('dataConnectorTemplateNameConnections'))]",
+                "contentKind": "ResourcesDataConnector",
+                "mainTemplate": {
+                    "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+                    "contentVersion": "[variables('dataConnectorVersionConnections')]",
+                    "parameters": {
+                        "connectorDefinitionName": {
+                            "defaultValue": "connectorDefinitionName",
+                            "type": "string",
+                            "minLength": 1,
+                            "metadata": {
+                                "description": "The connector definition name. Auto-populated by the platform — do not change."
+                            }
+                        },
+                        "workspace": {
+                            "defaultValue": "[parameters('workspace')]",
+                            "type": "string",
+                            "metadata": {
+                                "description": "The Log Analytics workspace name (not the full resource ID). Inherited from the outer template parameter."
+                            }
+                        },
+                        "dcrConfig": {
+                            "defaultValue": {
+                                "dataCollectionEndpoint": "data collection Endpoint",
+                                "dataCollectionRuleImmutableId": "data collection rule immutableId"
+                            },
+                            "type": "object",
+                            "metadata": {
+                                "description": "DCR configuration object containing 'dataCollectionEndpoint' (the DCE URI) and 'dataCollectionRuleImmutableId' (the immutable ID of the DCR, not the resource ID)."
+                            }
+                        },
+                        "HetznerAPIToken": {
+                            "defaultValue": "",
+                            "type": "securestring",
+                            "minLength": 1,
+                            "metadata": {
+                                "description": "A Hetzner Cloud API token (not an OAuth client ID or secret). Project-scoped, created in the Hetzner Console under Security → API Tokens. Requires read access."
+                            }
+                        }
+                    },
+                    "variables": {
+                        "_dataConnectorContentIdConnections": "[variables('_dataConnectorContentIdConnections')]"
+                    },
+                    "resources": [
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/',concat('DataConnector-', variables('_dataConnectorContentIdConnections')))]",
+                            "apiVersion": "2022-01-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/metadata",
+                            "properties": {
+                                "parentId": "[extensionResourceId(resourceId('Microsoft.OperationalInsights/workspaces', parameters('workspace')), 'Microsoft.SecurityInsights/dataConnectors', variables('_dataConnectorContentIdConnections'))]",
+                                "contentId": "[variables('_dataConnectorContentIdConnections')]",
+                                "kind": "ResourcesDataConnector",
+                                "version": "[variables('dataConnectorVersionConnections')]",
+                                "source": {
+                                    "sourceId": "[variables('_solutionId')]",
+                                    "name": "[variables('_solutionName')]",
+                                    "kind": "Solution"
+                                },
+                                "author": {
+                                    "name": "[variables('_solutionAuthor')]"
+                                },
+                                "support": {
+                                    "name": "[variables('_solutionAuthor')]",
+                                    "tier": "[variables('_solutionTier')]"
+                                }
+                            }
+                        },
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', 'HetznerCloudServerActionsPoller')]",
+                            "apiVersion": "2022-12-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectors",
+                            "location": "[parameters('workspace-location')]",
+                            "kind": "RestApiPoller",
+                            "properties": {
+                                "connectorDefinitionName": "[[parameters('connectorDefinitionName')]",
+                                "dataType": "Hetzner Cloud Server Actions",
+                                "dcrConfig": {
+                                    "dataCollectionEndpoint": "[[parameters('dcrConfig').dataCollectionEndpoint]",
+                                    "dataCollectionRuleImmutableId": "[[parameters('dcrConfig').dataCollectionRuleImmutableId]",
+                                    "streamName": "Custom-HetznerCloudActionsInput"
+                                },
+                                "auth": {
+                                    "type": "APIKey",
+                                    "ApiKey": "[[parameters('HetznerAPIToken')]",
+                                    "ApiKeyName": "Authorization",
+                                    "ApiKeyIdentifier": "Bearer"
+                                },
+                                "request": {
+                                    "apiEndpoint": "https://api.hetzner.cloud/v1/servers/actions",
+                                    "httpMethod": "GET",
+                                    "queryTimeFormat": "yyyy-MM-ddTHH:mm:ssZ",
+                                    "queryWindowInMin": 10,
+                                    "rateLimitQPS": 1,
+                                    "retryCount": 3,
+                                    "timeoutInSeconds": 30,
+                                    "headers": {
+                                        "Accept": "application/json"
+                                    },
+                                    "queryParameters": {
+                                        "sort": "id:asc",
+                                        "per_page": "50"
+                                    }
+                                },
+                                "response": {
+                                    "eventsJsonPaths": [
+                                        "$.actions"
+                                    ],
+                                    "format": "json"
+                                },
+                                "paging": {
+                                    "pagingType": "NextPageToken",
+                                    "nextPageTokenJsonPath": "$.meta.pagination.next_page",
+                                    "nextPageParaName": "page"
+                                },
+                                "isActive": true
+                            }
+                        },
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', 'HetznerCloudFirewallActionsPoller')]",
+                            "apiVersion": "2022-12-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectors",
+                            "location": "[parameters('workspace-location')]",
+                            "kind": "RestApiPoller",
+                            "properties": {
+                                "connectorDefinitionName": "[[parameters('connectorDefinitionName')]",
+                                "dataType": "Hetzner Cloud Firewall Actions",
+                                "dcrConfig": {
+                                    "dataCollectionEndpoint": "[[parameters('dcrConfig').dataCollectionEndpoint]",
+                                    "dataCollectionRuleImmutableId": "[[parameters('dcrConfig').dataCollectionRuleImmutableId]",
+                                    "streamName": "Custom-HetznerCloudActionsInput"
+                                },
+                                "auth": {
+                                    "type": "APIKey",
+                                    "ApiKey": "[[parameters('HetznerAPIToken')]",
+                                    "ApiKeyName": "Authorization",
+                                    "ApiKeyIdentifier": "Bearer"
+                                },
+                                "request": {
+                                    "apiEndpoint": "https://api.hetzner.cloud/v1/firewalls/actions",
+                                    "httpMethod": "GET",
+                                    "queryTimeFormat": "yyyy-MM-ddTHH:mm:ssZ",
+                                    "queryWindowInMin": 10,
+                                    "rateLimitQPS": 1,
+                                    "retryCount": 3,
+                                    "timeoutInSeconds": 30,
+                                    "headers": {
+                                        "Accept": "application/json"
+                                    },
+                                    "queryParameters": {
+                                        "sort": "id:asc",
+                                        "per_page": "50"
+                                    }
+                                },
+                                "response": {
+                                    "eventsJsonPaths": [
+                                        "$.actions"
+                                    ],
+                                    "format": "json"
+                                },
+                                "paging": {
+                                    "pagingType": "NextPageToken",
+                                    "nextPageTokenJsonPath": "$.meta.pagination.next_page",
+                                    "nextPageParaName": "page"
+                                },
+                                "isActive": true
+                            }
+                        },
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', 'HetznerCloudNetworkActionsPoller')]",
+                            "apiVersion": "2022-12-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectors",
+                            "location": "[parameters('workspace-location')]",
+                            "kind": "RestApiPoller",
+                            "properties": {
+                                "connectorDefinitionName": "[[parameters('connectorDefinitionName')]",
+                                "dataType": "Hetzner Cloud Network Actions",
+                                "dcrConfig": {
+                                    "dataCollectionEndpoint": "[[parameters('dcrConfig').dataCollectionEndpoint]",
+                                    "dataCollectionRuleImmutableId": "[[parameters('dcrConfig').dataCollectionRuleImmutableId]",
+                                    "streamName": "Custom-HetznerCloudActionsInput"
+                                },
+                                "auth": {
+                                    "type": "APIKey",
+                                    "ApiKey": "[[parameters('HetznerAPIToken')]",
+                                    "ApiKeyName": "Authorization",
+                                    "ApiKeyIdentifier": "Bearer"
+                                },
+                                "request": {
+                                    "apiEndpoint": "https://api.hetzner.cloud/v1/networks/actions",
+                                    "httpMethod": "GET",
+                                    "queryTimeFormat": "yyyy-MM-ddTHH:mm:ssZ",
+                                    "queryWindowInMin": 10,
+                                    "rateLimitQPS": 1,
+                                    "retryCount": 3,
+                                    "timeoutInSeconds": 30,
+                                    "headers": {
+                                        "Accept": "application/json"
+                                    },
+                                    "queryParameters": {
+                                        "sort": "id:asc",
+                                        "per_page": "50"
+                                    }
+                                },
+                                "response": {
+                                    "eventsJsonPaths": [
+                                        "$.actions"
+                                    ],
+                                    "format": "json"
+                                },
+                                "paging": {
+                                    "pagingType": "NextPageToken",
+                                    "nextPageTokenJsonPath": "$.meta.pagination.next_page",
+                                    "nextPageParaName": "page"
+                                },
+                                "isActive": true
+                            }
+                        },
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', 'HetznerCloudLoadBalancerActionsPoller')]",
+                            "apiVersion": "2022-12-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectors",
+                            "location": "[parameters('workspace-location')]",
+                            "kind": "RestApiPoller",
+                            "properties": {
+                                "connectorDefinitionName": "[[parameters('connectorDefinitionName')]",
+                                "dataType": "Hetzner Cloud Load Balancer Actions",
+                                "dcrConfig": {
+                                    "dataCollectionEndpoint": "[[parameters('dcrConfig').dataCollectionEndpoint]",
+                                    "dataCollectionRuleImmutableId": "[[parameters('dcrConfig').dataCollectionRuleImmutableId]",
+                                    "streamName": "Custom-HetznerCloudActionsInput"
+                                },
+                                "auth": {
+                                    "type": "APIKey",
+                                    "ApiKey": "[[parameters('HetznerAPIToken')]",
+                                    "ApiKeyName": "Authorization",
+                                    "ApiKeyIdentifier": "Bearer"
+                                },
+                                "request": {
+                                    "apiEndpoint": "https://api.hetzner.cloud/v1/load_balancers/actions",
+                                    "httpMethod": "GET",
+                                    "queryTimeFormat": "yyyy-MM-ddTHH:mm:ssZ",
+                                    "queryWindowInMin": 10,
+                                    "rateLimitQPS": 1,
+                                    "retryCount": 3,
+                                    "timeoutInSeconds": 30,
+                                    "headers": {
+                                        "Accept": "application/json"
+                                    },
+                                    "queryParameters": {
+                                        "sort": "id:asc",
+                                        "per_page": "50"
+                                    }
+                                },
+                                "response": {
+                                    "eventsJsonPaths": [
+                                        "$.actions"
+                                    ],
+                                    "format": "json"
+                                },
+                                "paging": {
+                                    "pagingType": "NextPageToken",
+                                    "nextPageTokenJsonPath": "$.meta.pagination.next_page",
+                                    "nextPageParaName": "page"
+                                },
+                                "isActive": true
+                            }
+                        },
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', 'HetznerCloudVolumeActionsPoller')]",
+                            "apiVersion": "2022-12-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectors",
+                            "location": "[parameters('workspace-location')]",
+                            "kind": "RestApiPoller",
+                            "properties": {
+                                "connectorDefinitionName": "[[parameters('connectorDefinitionName')]",
+                                "dataType": "Hetzner Cloud Volume Actions",
+                                "dcrConfig": {
+                                    "dataCollectionEndpoint": "[[parameters('dcrConfig').dataCollectionEndpoint]",
+                                    "dataCollectionRuleImmutableId": "[[parameters('dcrConfig').dataCollectionRuleImmutableId]",
+                                    "streamName": "Custom-HetznerCloudActionsInput"
+                                },
+                                "auth": {
+                                    "type": "APIKey",
+                                    "ApiKey": "[[parameters('HetznerAPIToken')]",
+                                    "ApiKeyName": "Authorization",
+                                    "ApiKeyIdentifier": "Bearer"
+                                },
+                                "request": {
+                                    "apiEndpoint": "https://api.hetzner.cloud/v1/volumes/actions",
+                                    "httpMethod": "GET",
+                                    "queryTimeFormat": "yyyy-MM-ddTHH:mm:ssZ",
+                                    "queryWindowInMin": 10,
+                                    "rateLimitQPS": 1,
+                                    "retryCount": 3,
+                                    "timeoutInSeconds": 30,
+                                    "headers": {
+                                        "Accept": "application/json"
+                                    },
+                                    "queryParameters": {
+                                        "sort": "id:asc",
+                                        "per_page": "50"
+                                    }
+                                },
+                                "response": {
+                                    "eventsJsonPaths": [
+                                        "$.actions"
+                                    ],
+                                    "format": "json"
+                                },
+                                "paging": {
+                                    "pagingType": "NextPageToken",
+                                    "nextPageTokenJsonPath": "$.meta.pagination.next_page",
+                                    "nextPageParaName": "page"
+                                },
+                                "isActive": true
+                            }
+                        },
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', 'HetznerCloudFloatingIPActionsPoller')]",
+                            "apiVersion": "2022-12-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectors",
+                            "location": "[parameters('workspace-location')]",
+                            "kind": "RestApiPoller",
+                            "properties": {
+                                "connectorDefinitionName": "[[parameters('connectorDefinitionName')]",
+                                "dataType": "Hetzner Cloud Floating IP Actions",
+                                "dcrConfig": {
+                                    "dataCollectionEndpoint": "[[parameters('dcrConfig').dataCollectionEndpoint]",
+                                    "dataCollectionRuleImmutableId": "[[parameters('dcrConfig').dataCollectionRuleImmutableId]",
+                                    "streamName": "Custom-HetznerCloudActionsInput"
+                                },
+                                "auth": {
+                                    "type": "APIKey",
+                                    "ApiKey": "[[parameters('HetznerAPIToken')]",
+                                    "ApiKeyName": "Authorization",
+                                    "ApiKeyIdentifier": "Bearer"
+                                },
+                                "request": {
+                                    "apiEndpoint": "https://api.hetzner.cloud/v1/floating_ips/actions",
+                                    "httpMethod": "GET",
+                                    "queryTimeFormat": "yyyy-MM-ddTHH:mm:ssZ",
+                                    "queryWindowInMin": 10,
+                                    "rateLimitQPS": 1,
+                                    "retryCount": 3,
+                                    "timeoutInSeconds": 30,
+                                    "headers": {
+                                        "Accept": "application/json"
+                                    },
+                                    "queryParameters": {
+                                        "sort": "id:asc",
+                                        "per_page": "50"
+                                    }
+                                },
+                                "response": {
+                                    "eventsJsonPaths": [
+                                        "$.actions"
+                                    ],
+                                    "format": "json"
+                                },
+                                "paging": {
+                                    "pagingType": "NextPageToken",
+                                    "nextPageTokenJsonPath": "$.meta.pagination.next_page",
+                                    "nextPageParaName": "page"
+                                },
+                                "isActive": true
+                            }
+                        },
+                        {
+                            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', 'HetznerCloudCertificateActionsPoller')]",
+                            "apiVersion": "2022-12-01-preview",
+                            "type": "Microsoft.OperationalInsights/workspaces/providers/dataConnectors",
+                            "location": "[parameters('workspace-location')]",
+                            "kind": "RestApiPoller",
+                            "properties": {
+                                "connectorDefinitionName": "[[parameters('connectorDefinitionName')]",
+                                "dataType": "Hetzner Cloud Certificate Actions",
+                                "dcrConfig": {
+                                    "dataCollectionEndpoint": "[[parameters('dcrConfig').dataCollectionEndpoint]",
+                                    "dataCollectionRuleImmutableId": "[[parameters('dcrConfig').dataCollectionRuleImmutableId]",
+                                    "streamName": "Custom-HetznerCloudActionsInput"
+                                },
+                                "auth": {
+                                    "type": "APIKey",
+                                    "ApiKey": "[[parameters('HetznerAPIToken')]",
+                                    "ApiKeyName": "Authorization",
+                                    "ApiKeyIdentifier": "Bearer"
+                                },
+                                "request": {
+                                    "apiEndpoint": "https://api.hetzner.cloud/v1/certificates/actions",
+                                    "httpMethod": "GET",
+                                    "queryTimeFormat": "yyyy-MM-ddTHH:mm:ssZ",
+                                    "queryWindowInMin": 10,
+                                    "rateLimitQPS": 1,
+                                    "retryCount": 3,
+                                    "timeoutInSeconds": 30,
+                                    "headers": {
+                                        "Accept": "application/json"
+                                    },
+                                    "queryParameters": {
+                                        "sort": "id:asc",
+                                        "per_page": "50"
+                                    }
+                                },
+                                "response": {
+                                    "eventsJsonPaths": [
+                                        "$.actions"
+                                    ],
+                                    "format": "json"
+                                },
+                                "paging": {
+                                    "pagingType": "NextPageToken",
+                                    "nextPageTokenJsonPath": "$.meta.pagination.next_page",
+                                    "nextPageParaName": "page"
+                                },
+                                "isActive": true
+                            }
+                        }
+                    ]
+                },
+                "packageKind": "Solution",
+                "packageVersion": "[variables('_solutionVersion')]",
+                "packageName": "[variables('_solutionName')]",
+                "contentProductId": "[concat(substring(variables('_solutionId'), 0, 50),'-','rdc','-', uniqueString(concat(variables('_solutionId'),'-','ResourcesDataConnector','-',variables('_dataConnectorContentIdConnections'),'-', variables('dataConnectorVersionConnections'))))]",
+                "packageId": "[variables('_solutionId')]",
+                "contentSchemaVersion": "3.0.0",
+                "version": "[variables('_solutionVersion')]"
+            }
+        },
+        {
+            "type": "Microsoft.OperationalInsights/workspaces/providers/contentPackages",
+            "name": "[concat(parameters('workspace'),'/Microsoft.SecurityInsights/', variables('_solutionId'))]",
+            "location": "[parameters('workspace-location')]",
+            "apiVersion": "2023-04-01-preview",
+            "properties": {
+                "version": "[variables('_solutionVersion')]",
+                "kind": "Solution",
+                "contentSchemaVersion": "3.0.0",
+                "contentId": "[variables('_solutionId')]",
+                "source": {
+                    "kind": "Solution",
+                    "name": "[variables('_solutionName')]",
+                    "sourceId": "[variables('_solutionId')]"
+                },
+                "author": {
+                    "name": "[variables('_solutionAuthor')]"
+                },
+                "support": {
+                    "name": "[variables('_solutionAuthor')]"
+                },
+                "dependencies": {
+                    "operator": "AND",
+                    "criteria": [
+                        {
+                            "kind": "DataConnector",
+                            "contentId": "[variables('_dataConnectorContentIdConnectorDefinition')]",
+                            "version": "[variables('dataConnectorVersionConnectorDefinition')]"
+                        }
+                    ]
+                },
+                "firstPublishDate": "2025-07-01",
+                "providers": [
+                    "[variables('_solutionAuthor')]"
+                ],
+                "contentKind": "Solution",
+                "packageId": "[variables('_solutionId')]",
+                "contentProductId": "[concat(substring(variables('_solutionId'), 0, 50),'-','sl','-', uniqueString(concat(variables('_solutionId'),'-','Solution','-',variables('_solutionId'),'-', variables('_solutionVersion'))))]",
+                "displayName": "[variables('_solutionName')]",
+                "publisherDisplayName": "[variables('_solutionAuthor')]",
+                "descriptionHtml": "The Hetzner Cloud Actions connector ingests resource action events from your Hetzner Cloud project into Microsoft Sentinel. A single connector with 7 pollers covers servers, firewalls, networks, load balancers, volumes, floating IPs, and certificates — all the infrastructure relevant to Kubernetes and data lake workloads.",
+                "icon": "[variables('_packageIcon')]"
+            }
+        }
+    ]
+}

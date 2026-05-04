@@ -1,0 +1,54 @@
+id: ffa0fcf7-c523-4e8d-b717-cd6478a0d425
+name: FusionAuth - Successful Login from Threat Intelligence IP
+description: |
+  Detects a successful FusionAuth login from an IP address present in the Sentinel
+  ThreatIntelIndicators table. A successful login from a known-bad IP indicates a
+  potentially compromised account or an attacker who has obtained valid credentials.
+  Investigate the user account, review recent activity, and consider disabling the
+  account pending investigation.
+severity: High
+requiredDataConnectors:
+  - connectorId: FusionAuthWebhookDef
+    dataTypes:
+      - FusionAuthWebhookEventLog_CL
+  - connectorId: MicrosoftDefenderThreatIntelligence
+    dataTypes:
+      - ThreatIntelIndicators
+queryFrequency: 15m
+queryPeriod: 15m
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - InitialAccess
+relevantTechniques:
+  - T1078   # Valid Accounts
+query: |
+  let tiIPs = ThreatIntelIndicators
+      | where ObservableKey == "ipv4-addr:value" and isnotempty(ObservableValue)
+      | where IsActive == true and IsDeleted == false
+      | where ValidUntil > now()
+      | summarize arg_max(TimeGenerated, *) by Id
+      | extend
+          ThreatType = tostring(Data.indicator_types[0]),
+          Description = tostring(Data.description)
+      | project TI_IP = ObservableValue, ThreatType, Description, Confidence;
+  FusionAuthWebhookEventLog_CL
+  | where EventType == "user.login.success"
+  | join kind=inner tiIPs on $left.IpAddress == $right.TI_IP
+  | project TimeGenerated, UserEmail, IpAddress, ThreatType, Confidence, Description
+  | sort by TimeGenerated desc
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: UserEmail
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IpAddress
+alertDetailsOverride:
+  alertDescriptionFormat: |
+    Successful login by {{UserEmail}} from IP {{IpAddress}}, which matches a threat
+    intelligence indicator. Threat type: {{ThreatType}}. {{Description}}
+version: 1.0.0
+kind: Scheduled

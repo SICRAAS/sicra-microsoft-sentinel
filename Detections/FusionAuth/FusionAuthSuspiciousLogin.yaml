@@ -1,0 +1,44 @@
+id: bf8e9e57-8201-446f-a0c7-5e2d555ba7dc
+name: FusionAuth - IdP-Flagged Suspicious Login
+description: |
+  Detects login events flagged as suspicious by FusionAuth's internal risk engine
+  (event type: user.login.suspicious). FusionAuth fires this event when its heuristics
+  determine a login is anomalous; documented signals include logins from IPs with no prior
+  activity for the tenant, rapid geographic shifts, and patterns observed across the FusionAuth
+  cloud network. The event fires even on successful authentication, meaning the session may
+  already be active when this alert is generated.
+
+  This is the FusionAuth equivalent of Entra ID Identity Protection risky sign-ins and Okta
+  ThreatInsight detections.
+
+  Reference: https://fusionauth.io/docs/extend/events-and-webhooks/events/user/login/user-login-suspicious
+severity: High
+requiredDataConnectors:
+  - connectorId: FusionAuthWebhookDef
+    dataTypes:
+      - FusionAuthWebhookEventLog_CL
+queryFrequency: 5m
+queryPeriod: 5m
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - InitialAccess
+  - CredentialAccess
+relevantTechniques:
+  - T1078  # Valid Accounts
+query: |
+  FusionAuthWebhookEventLog_CL
+  | where EventType == "user.login.suspicious"
+  | project TimeGenerated, UserEmail, LinkedObjectId, IpAddress, ApplicationId, EventPayload
+  | sort by TimeGenerated desc
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: UserEmail
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IpAddress
+version: 1.0.0
+kind: Scheduled
