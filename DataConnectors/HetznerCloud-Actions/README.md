@@ -1,6 +1,6 @@
-# Hetzner Cloud Actions — Data Connector
+# Hetzner Cloud Actions - Data Connector
 
-Ingests Hetzner Cloud action/audit log events into Microsoft Sentinel via a DCR-based custom connector.
+Ingests Hetzner Cloud action and audit log events into Microsoft Sentinel through a solution package that includes a customizable connector definition, a DCR-backed ingestion pipeline, and seven REST pollers.
 
 | Property | Value |
 |----------|-------|
@@ -12,7 +12,7 @@ Ingests Hetzner Cloud action/audit log events into Microsoft Sentinel via a DCR-
 
 ## Overview
 
-A single connector with 7 pollers covering all Hetzner Cloud resource action endpoints. Designed for Kubernetes and data lake infrastructure monitoring.
+The solution exposes a single Hetzner Cloud Actions connector in Microsoft Sentinel, but the connection package provisions seven `RestApiPoller` connectors behind the scenes. It also defines the `HetznerCloudActions_CL` custom table and the `HetznerCloudActionsDCR` data collection rule.
 
 | Resource Type | API Endpoint | Example Commands |
 |---------------|-------------|------------------|
@@ -25,6 +25,16 @@ A single connector with 7 pollers covering all Hetzner Cloud resource action end
 | Certificates | `GET /v1/certificates/actions` | `retry` |
 
 All actions share the same schema. The `Resources` column identifies the affected resource type and ID.
+
+## Template Contents
+
+The `mainTemplate.json` package includes these major components:
+
+- A `DataConnector` content template for the customizable connector definition
+- A `ResourcesDataConnector` content template for seven `RestApiPoller` connections
+- A `HetznerCloudActionsDCR` data collection rule
+- A `HetznerCloudActions_CL` custom Log Analytics table
+- Solution and metadata resources for Microsoft Sentinel content hub packaging
 
 ## Log Table
 
@@ -43,6 +53,8 @@ Events land in `HetznerCloudActions_CL`. The DCR stream name is `Custom-HetznerC
 | ErrorCode | string | Error code if the action failed |
 | ErrorMessage | string | Error message if the action failed |
 
+The DCR transform converts Hetzner's raw fields into the table schema and only writes records that started or finished within the last 7 days.
+
 ## Prerequisites
 
 1. **Hetzner Cloud API Token** — project-scoped, created in the [Hetzner Console](https://console.hetzner.cloud/) under **Security** and **API Tokens**
@@ -50,14 +62,40 @@ Events land in `HetznerCloudActions_CL`. The DCR stream name is `Custom-HetznerC
 3. Microsoft Sentinel enabled on a Log Analytics workspace
 4. Contributor or Microsoft Sentinel Contributor role on the target resource group
 
+## Template Parameters
+
+| Parameter | Required | Default | Description |
+|-----------|----------|---------|-------------|
+| `workspace` | Yes | None | Log Analytics workspace name where Microsoft Sentinel is enabled |
+| `workspace-location` | No | Resource group location | Azure region used for the solution resources |
+| `subscription` | No | Current subscription | Subscription ID used when building the data collection endpoint resource ID |
+| `resourceGroupName` | No | Current resource group | Resource group name used when building the data collection endpoint resource ID |
+| `location` | No | Resource group location | Compatibility parameter kept to satisfy ARM TTK; the template uses `workspace-location` for deployed resources |
+
 ## Deployment
 
 ```bash
 az deployment group create \
   --resource-group <resource-group> \
   --template-file mainTemplate.json \
-  --parameters workspace=<workspace-name>
+  --parameters workspace=<workspace-name> \
+               workspace-location=<azure-region> \
+               subscription=<subscription-guid> \
+               resourceGroupName=<sentinel-resource-group>
 ```
+
+Use the default values for `subscription`, `resourceGroupName`, and `workspace-location` when the workspace and supporting resources live in the current subscription and resource group.
+
+After the ARM deployment completes:
+
+1. Open Microsoft Sentinel and go to **Data connectors**.
+2. Open **Hetzner Cloud Actions**.
+3. Enter the Hetzner API token in the `HetznerAPIToken` field.
+4. Select **Connect** to create the seven poller connections.
+
+The connection template parameters `connectorDefinitionName` and `dcrConfig` are platform-populated. Do not pass them manually.
+
+The DCR references a data collection endpoint resource ID built from `subscription`, `resourceGroupName`, and `workspace`. If your data collection endpoint naming does not follow that convention, update `dataCollectionEndpointId` in `mainTemplate.json` before deployment.
 
 ## Polling Configuration
 
@@ -69,18 +107,31 @@ az deployment group create \
 | Pagination | NextPageToken (`meta.pagination.next_page`) |
 | Retry Count | 3 |
 | Timeout | 30 seconds |
+| Output Stream | `Custom-HetznerCloudActionsInput` |
+| Ingestion Filter | Only actions from the last 7 days are written to `HetznerCloudActions_CL` |
 
 ## Authentication
 
-Bearer token authentication. The API token is sent in the `Authorization: Bearer <token>` header.
+Each `RestApiPoller` uses API key authentication with the `Authorization` header and the `Bearer` identifier. The same `HetznerAPIToken` secure parameter is reused across all seven pollers.
+
+## Built-in Sentinel Queries
+
+The connector definition ships with these sample queries in the Microsoft Sentinel UI:
+
+- All recent actions
+- Failed actions
+- Actions by command type
+- Actions by resource type
+- Server power events
+- Firewall rule changes
 
 ## Known Limitations
 
 - **90-day retention**: Hetzner retains actions for 90 days only.
 - **No actor/user info**: Action records do not include who performed the action.
-- **No time-based filtering**: The Hetzner actions API does not support filtering by timestamp; the connector fetches all available actions per cycle.
+- **No API-side time filtering**: The Hetzner actions API does not support filtering by timestamp. The pollers page through available actions, and the DCR transform keeps only the last 7 days in the Log Analytics table.
 
 ## References
 
-- [Hetzner Cloud API — Actions](https://docs.hetzner.cloud/#actions)
+- [Hetzner Cloud API - Actions](https://docs.hetzner.cloud/#actions)
 - [Microsoft Sentinel DCR-based connectors](https://learn.microsoft.com/azure/sentinel/create-codeless-connector)

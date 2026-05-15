@@ -169,7 +169,7 @@
                                         "destinations": [
                                             "clv2ws1"
                                         ],
-                                        "transformKql": "source | extend TimeGenerated = todatetime(started) | project TimeGenerated, ActionId = toint(id), Command = tostring(command), Status = tostring(status), Started = todatetime(started), Finished = todatetime(finished), Progress = toint(progress), Resources = resources, ErrorCode = tostring(error.code), ErrorMessage = tostring(error.message)",
+                                        "transformKql": "source | extend Started = todatetime(started), Finished = todatetime(finished), TimeGenerated = todatetime(started) | where (isnotnull(Finished) and Finished >= ago(7d)) or (isnull(Finished) and Started >= ago(7d)) | project TimeGenerated, ActionId = toint(id), Command = tostring(command), Status = tostring(status), Started, Finished, Progress = toint(progress), Resources = resources, ErrorCode = tostring(error.code), ErrorMessage = tostring(error.message)",
                                         "outputStream": "Custom-HetznerCloudActions_CL"
                                     }
                                 ]
@@ -489,7 +489,7 @@
                                         "Accept": "application/json"
                                     },
                                     "queryParameters": {
-                                        "sort": "id:asc",
+                                        "sort": "id:desc",
                                         "per_page": "50"
                                     }
                                 },
@@ -539,7 +539,7 @@
                                         "Accept": "application/json"
                                     },
                                     "queryParameters": {
-                                        "sort": "id:asc",
+                                        "sort": "id:desc",
                                         "per_page": "50"
                                     }
                                 },
@@ -589,7 +589,7 @@
                                         "Accept": "application/json"
                                     },
                                     "queryParameters": {
-                                        "sort": "id:asc",
+                                        "sort": "id:desc",
                                         "per_page": "50"
                                     }
                                 },
@@ -639,7 +639,7 @@
                                         "Accept": "application/json"
                                     },
                                     "queryParameters": {
-                                        "sort": "id:asc",
+                                        "sort": "id:desc",
                                         "per_page": "50"
                                     }
                                 },
@@ -689,7 +689,7 @@
                                         "Accept": "application/json"
                                     },
                                     "queryParameters": {
-                                        "sort": "id:asc",
+                                        "sort": "id:desc",
                                         "per_page": "50"
                                     }
                                 },
@@ -739,7 +739,7 @@
                                         "Accept": "application/json"
                                     },
                                     "queryParameters": {
-                                        "sort": "id:asc",
+                                        "sort": "id:desc",
                                         "per_page": "50"
                                     }
                                 },
@@ -789,7 +789,7 @@
                                         "Accept": "application/json"
                                     },
                                     "queryParameters": {
-                                        "sort": "id:asc",
+                                        "sort": "id:desc",
                                         "per_page": "50"
                                     }
                                 },
